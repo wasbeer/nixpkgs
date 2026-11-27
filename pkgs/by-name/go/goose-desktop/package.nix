@@ -25,6 +25,7 @@
   wtype,
   wl-clipboard,
   goose-cli,
+  uv,
   runCommand,
 }:
 
@@ -175,6 +176,27 @@ stdenv.mkDerivation (finalAttrs: {
       } \
       --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations --enable-wayland-ime=true}}" \
       --inherit-argv0
+
+    # MCP extensions are launched through the helper shims in resources/bin.
+    # Upstream's shims bootstrap cashapp/hermit: they curl a generic hermit
+    # binary into ~/.config/goose/mcp-hermit and use it to download prebuilt
+    # node/python/jdk toolchains, which are linked against
+    # /lib64/ld-linux-x86-64.so.2 and cannot run on NixOS. Substitute the
+    # nixpkgs toolchains so hermit is never reached. jbang is dropped rather
+    # than wrapped: it would pull a full JDK into the closure.
+    shimDir="$out/opt/goose-desktop/resources/bin"
+    rm -f "$shimDir"/{node,npx,uvx,jbang,node-setup-common.sh}
+
+    makeWrapper ${lib.getExe' nodejs "node"} "$shimDir/node"
+    makeWrapper ${lib.getExe' nodejs "npx"} "$shimDir/npx" \
+      --prefix PATH : ${lib.makeBinPath [ nodejs ]}
+
+    # uv defaults to fetching a python-build-standalone interpreter, which
+    # cannot run on NixOS; pin it to the nixpkgs python3 instead.
+    makeWrapper ${lib.getExe' uv "uvx"} "$shimDir/uvx" \
+      --prefix PATH : ${lib.makeBinPath [ python3 ]} \
+      --set-default UV_PYTHON_DOWNLOADS never \
+      --set-default UV_PYTHON_PREFERENCE only-system
 
     runHook postInstall
   '';
