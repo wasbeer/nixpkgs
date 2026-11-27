@@ -15,13 +15,13 @@
 # pathsToLink entry yourself.
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "nautilus-unicode-tag-columns";
-  version = "0-unstable-2026-07-27";
+  version = "0-unstable-2026-07-28";
 
   src = fetchFromGitHub {
     owner = "wasbeer";
     repo = "nautilus-unicode-tag-columns";
-    rev = "d148591b18790af2ba0d332ecec7724a4ced9db9";
-    hash = "sha256-y1yVBzJZyRq4NL0W87B3GcgNjYC5/tgA7kh3tFHpaoI=";
+    rev = "571532bf950f86ec1a6998447221682595b0d55f";
+    hash = "sha256-+F2HFPAhNOxvh7h2M98H9rGf7w8scnQh75+PQ1ztbMg=";
   };
 
   buildInputs = [
