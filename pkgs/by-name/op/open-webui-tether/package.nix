@@ -19,16 +19,16 @@ in
 buildNpmPackage (finalAttrs: {
   # `tether` is already taken in nixpkgs by an unrelated iPhone continuity tool.
   pname = "open-webui-tether";
-  version = "0.1.16";
+  version = "0.2.0";
 
   src = fetchFromGitHub {
     owner = "open-webui";
     repo = "tether";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-lEPEviiMB2F3hwXX0igwZ6VfDjLHfd3rr973pTjhGJw=";
+    hash = "sha256-jjhPLm9kwMlJBmcQfe/uIfpM78M7lu8NFIlykwDnJso=";
   };
 
-  npmDepsHash = "sha256-3TWbVnfg4FpuNJ3Mo6Fkg1w3nxP8e8lAjwSdY4SDZDA=";
+  npmDepsHash = "sha256-G9eppesXQbrnECc7ERoqShReQt54npCXn9Y9wh6A7dw=";
   makeCacheWritable = true;
 
   env.ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
