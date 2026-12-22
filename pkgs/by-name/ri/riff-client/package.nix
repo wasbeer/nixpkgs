@@ -38,18 +38,18 @@ in
 stdenv.mkDerivation (finalAttrs: {
   # `riff` is already taken in nixpkgs by DeterminateSystems' riff.
   pname = "riff-client";
-  version = "26.10-unstable-2026-11-28";
+  version = "26.12-unstable-2026-12-21";
 
   src = fetchFromGitHub {
     owner = "Riff-Developers";
     repo = "riff";
-    tag = "snapshot-205";
-    hash = "sha256-qBQ/CWCRODBpfRqZdbF8R1YNGSUjsN7zzQAjX/S5axg=";
+    tag = "v19";
+    hash = "sha256-oUt8IZOkGcczr1XX3Ke4q1uSW0TlJQV3+1I10V2NJvg=";
   };
 
   cargoDeps = rustPlatform.fetchCargoVendor {
     inherit (finalAttrs) pname version src;
-    hash = "sha256-9wZ8YE9rubjn6oqmUIRqE/ggMTn7eMoZo/crrGFCexI=";
+    hash = "sha256-HMjrBfFBP9+Y6YzWLzg3IA9S1ENe3qRz9ooBfBq31iY=";
   };
 
   postPatch = ''
