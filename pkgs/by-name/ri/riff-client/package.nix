@@ -10,11 +10,13 @@
   fetchurl,
   gettext,
   glib,
+  gnome,
   gst_all_1,
   gtk4,
   jre_headless,
   libadwaita,
   libpulseaudio,
+  librsvg,
   meson,
   ninja,
   openssl,
@@ -22,6 +24,7 @@
   pkg-config,
   rustPlatform,
   rustc,
+  webp-pixbuf-loader,
   wrapGAppsHook4,
 }:
 
@@ -56,6 +59,30 @@ stdenv.mkDerivation (finalAttrs: {
     substituteInPlace src/meson.build --replace-fail \
       "cargo_output = 'src' / rust_target / meson.project_name()" \
       "cargo_output = 'src' / '${stdenv.hostPlatform.rust.cargoShortTarget}' / rust_target / meson.project_name()"
+
+    # Soloist is a prebuilt binary that Riff downloads at runtime. It dlopens
+    # PipeWire/PulseAudio when playback starts, and only uses PipeWire if it finds
+    # client.conf in /usr/share/pipewire, /etc/pipewire or PIPEWIRE_CONFIG_DIR.
+    # LD_LIBRARY_PATH works both through nix-ld and in FHS environments, unlike
+    # NIX_LD_LIBRARY_PATH. Set on this process only, to not leak into others.
+    substituteInPlace crates/riff-playback/src/player/soloist/process.rs --replace-fail \
+      "    if let Some(name) = effects {" \
+      '    let mut libs = "${
+        lib.makeLibraryPath [
+          pipewire
+          libpulseaudio
+        ]
+      }".to_string();
+        if let Ok(path) = std::env::var("LD_LIBRARY_PATH") {
+            if !path.is_empty() {
+                libs = format!("{libs}:{path}");
+            }
+        }
+        command.env("LD_LIBRARY_PATH", libs);
+        if std::env::var_os("PIPEWIRE_CONFIG_DIR").is_none() {
+            command.env("PIPEWIRE_CONFIG_DIR", "${pipewire}/share/pipewire");
+        }
+        if let Some(name) = effects {'
 
     patchShebangs --build scripts/api/generate-spotify-api.sh
     OPENAPI_GENERATOR_JAR=${openapiGeneratorJar} \
@@ -97,6 +124,19 @@ stdenv.mkDerivation (finalAttrs: {
   mesonBuildType = "release";
 
   env.CARGO_BUILD_TARGET = stdenv.hostPlatform.rust.rustcTargetSpec;
+
+  # Spotify serves many covers as WebP, which gdk-pixbuf's default loaders.cache
+  # can't decode. In postInstall to run before gappsWrapperArgsHook.
+  postInstall = ''
+    export GDK_PIXBUF_MODULE_FILE="${
+      gnome._gdkPixbufCacheBuilder_DO_NOT_USE {
+        extraLoaders = [
+          librsvg
+          webp-pixbuf-loader
+        ];
+      }
+    }"
+  '';
 
   meta = {
     description = "Spotify client for the GNOME desktop, successor of Spot";
