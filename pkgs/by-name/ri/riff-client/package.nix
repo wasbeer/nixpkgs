@@ -22,6 +22,7 @@
   openssl,
   pipewire,
   pkg-config,
+  replaceVars,
   rustPlatform,
   rustc,
   webp-pixbuf-loader,
@@ -55,34 +56,24 @@ stdenv.mkDerivation (finalAttrs: {
     hash = "sha256-HMjrBfFBP9+Y6YzWLzg3IA9S1ENe3qRz9ooBfBq31iY=";
   };
 
+  patches = [
+    # Soloist is a prebuilt binary that Riff downloads at runtime, so it can't be
+    # patchelf'ed here. Run it through our dynamic loader, with its libraries.
+    (replaceVars ./run-soloist-on-nixos.patch {
+      inherit (stdenv.cc.bintools) dynamicLinker;
+      libraryPath = lib.makeLibraryPath [
+        libpulseaudio
+        pipewire
+        stdenv.cc.cc # libatomic
+      ];
+      pipewireConfigDir = "${pipewire}/share/pipewire";
+    })
+  ];
+
   postPatch = ''
     substituteInPlace src/meson.build --replace-fail \
       "cargo_output = 'src' / rust_target / meson.project_name()" \
       "cargo_output = 'src' / '${stdenv.hostPlatform.rust.cargoShortTarget}' / rust_target / meson.project_name()"
-
-    # Soloist is a prebuilt binary that Riff downloads at runtime. It dlopens
-    # PipeWire/PulseAudio when playback starts, and only uses PipeWire if it finds
-    # client.conf in /usr/share/pipewire, /etc/pipewire or PIPEWIRE_CONFIG_DIR.
-    # LD_LIBRARY_PATH works both through nix-ld and in FHS environments, unlike
-    # NIX_LD_LIBRARY_PATH. Set on this process only, to not leak into others.
-    substituteInPlace crates/riff-playback/src/player/soloist/process.rs --replace-fail \
-      "    if let Some(name) = effects {" \
-      '    let mut libs = "${
-        lib.makeLibraryPath [
-          pipewire
-          libpulseaudio
-        ]
-      }".to_string();
-        if let Ok(path) = std::env::var("LD_LIBRARY_PATH") {
-            if !path.is_empty() {
-                libs = format!("{libs}:{path}");
-            }
-        }
-        command.env("LD_LIBRARY_PATH", libs);
-        if std::env::var_os("PIPEWIRE_CONFIG_DIR").is_none() {
-            command.env("PIPEWIRE_CONFIG_DIR", "${pipewire}/share/pipewire");
-        }
-        if let Some(name) = effects {'
 
     patchShebangs --build scripts/api/generate-spotify-api.sh
     OPENAPI_GENERATOR_JAR=${openapiGeneratorJar} \

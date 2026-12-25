@@ -1,0 +1,73 @@
+--- a/crates/riff-playback/src/player/soloist/download.rs
++++ b/crates/riff-playback/src/player/soloist/download.rs
+@@ -7,7 +7,6 @@
+ use reqwest::header::{ETAG, LAST_MODIFIED};
+ use reqwest::{Client, StatusCode};
+ use sha2::{Digest, Sha256};
+-use tokio::process::Command;
+ use tokio::sync::Mutex;
+ 
+ use super::archive;
+@@ -265,7 +264,7 @@
+ async fn version(binary: &Path) -> Result<String, String> {
+     let output = tokio::time::timeout(
+         VERSION_TIMEOUT,
+-        Command::new(binary)
++        super::process::command(binary)
+             .arg("--version")
+             .kill_on_drop(true)
+             .output(),
+--- a/crates/riff-playback/src/player/soloist/process.rs
++++ b/crates/riff-playback/src/player/soloist/process.rs
+@@ -826,13 +826,34 @@
+     }
+ }
+ 
++/// The downloaded Soloist expects a loader in /lib64, which NixOS doesn't have.
++pub(super) fn command(binary: &Path) -> Command {
++    // The user's own binary is run as is; it may be a wrapper script.
++    if std::env::var_os("RIFF_SOLOIST_BIN").is_some_and(|own| binary == Path::new(&own)) {
++        return Command::new(binary);
++    }
++    let mut libs = "@libraryPath@".to_string();
++    if let Ok(path) = std::env::var("LD_LIBRARY_PATH") {
++        if !path.is_empty() {
++            libs = format!("{libs}:{path}");
++        }
++    }
++    let mut command = Command::new("@dynamicLinker@");
++    command.arg(binary).env("LD_LIBRARY_PATH", libs);
++    // Soloist only uses PipeWire if it finds client.conf.
++    if std::env::var_os("PIPEWIRE_CONFIG_DIR").is_none() {
++        command.env("PIPEWIRE_CONFIG_DIR", "@pipewireConfigDir@");
++    }
++    command
++}
++
+ fn spawn(
+     binary: &Path,
+     key: &str,
+     config: &SoloistConfig,
+     effects: Option<&str>,
+ ) -> std::io::Result<Child> {
+-    let mut command = Command::new(binary);
++    let mut command = command(binary);
+     command
+         .arg("--device-name")
+         .arg(&config.device_name)
+@@ -910,8 +931,13 @@
+     let Ok(pid) = text.trim().parse::<i32>() else {
+         return;
+     };
+-    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+-    if comm.trim() != "soloist" {
++    // Not comm, as that's the loader's name.
++    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
++    let is_soloist = cmdline
++        .split(|&byte| byte == 0)
++        .take(2)
++        .any(|arg| arg.ends_with(b"/soloist"));
++    if !is_soloist {
+         return;
+     }
+     warn!("Stopping a Soloist left running ({pid})");
